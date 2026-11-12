@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Song Dives · Master Bus</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1c1f25; --panel2: #232730; --line: #2f3440;
+    --text: #e8eaee; --muted: #8b93a3; --accent: #e2a23b; --good: #4cc38a;
+    --warn: #e2a23b; --bad: #e5645b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .brand { font-weight: 700; letter-spacing: .14em; font-size: 13px; }
+  header .brand span { color: var(--accent); }
+  button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #1a1405; border-color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  textarea { min-height: 80px; resize: vertical; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .06em; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .hidden { display: none !important; }
+  .login { max-width: 360px; margin: 12vh auto; background: var(--panel); border: 1px solid var(--line);
+    padding: 24px; border-radius: 12px; }
+  .login h1 { margin: 0 0 4px; font-size: 20px; }
+  .login p { color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 0 0 auto; }
+  .row .grow { flex: 1 1 200px; }
+  .toolbar { margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--panel2); }
+  tr.client { cursor: pointer; }
+  tr.client:hover td { background: var(--panel2); }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; min-width: 28px; text-align: center; padding: 2px 9px; border-radius: 99px;
+    font-weight: 700; font-size: 13px; }
+  .badge.good { background: rgba(76,195,138,.15); color: var(--good); }
+  .badge.warn { background: rgba(226,162,59,.15); color: var(--warn); }
+  .badge.bad { background: rgba(229,100,91,.15); color: var(--bad); }
+  .muted { color: var(--muted); }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } th.hide-m, td.hide-m { display: none; } }
+  .big { font-size: 34px; font-weight: 700; }
+  .alert { background: rgba(229,100,91,.12); border: 1px solid var(--bad); color: var(--bad);
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .item { border-top: 1px solid var(--line); padding: 10px 0; }
+  .item:first-child { border-top: none; }
+  .item .top { display: flex; justify-content: space-between; gap: 10px; }
+  .item pre { white-space: pre-wrap; margin: 6px 0 0; font: inherit; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px; width: min(420px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel2);
+    border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px; z-index: 10; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MASTER BUS <span>·</span> SONG DIVES</div>
+  <div class="row">
+    <span id="who" class="muted"></span>
+    <button id="signout" class="small hidden">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="login" class="login hidden">
+    <h1>Song Dives</h1>
+    <p>Sign in to manage clients and credits.</p>
+    <label>Email</label><input id="email" type="email" autocomplete="username">
+    <label>Password</label><input id="password" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px">
+      <button id="signin" class="primary">Sign in</button>
+      <button id="magic" class="small">Email me a link</button>
+    </div>
+    <p id="loginmsg" class="muted" style="margin-top:12px"></p>
+  </section>
+
+  <!-- LIST -->
+  <section id="listview" class="hidden">
+    <div class="row toolbar">
+      <input id="search" class="grow" placeholder="Search clients...">
+      <select id="sort" style="width:auto">
+        <option value="name">Sort: Name</option>
+        <option value="credits">Sort: Credits left</option>
+        <option value="session">Sort: Last session</option>
+        <option value="paid">Sort: Last paid</option>
+      </select>
+      <label style="margin:0;display:flex;gap:6px;align-items:center;text-transform:none;font-size:14px;color:var(--text)">
+        <input id="onlycredits" type="checkbox" style="width:auto"> Has credits
+      </label>
+      <button id="addclient" class="primary">+ Client</button>
+    </div>
+    <div id="summarybar" class="muted" style="margin-bottom:10px"></div>
+    <table>
+      <thead><tr>
+        <th>Client</th><th>Credits</th><th class="hide-m">Last paid</th><th class="hide-m">Last session</th><th class="hide-m">Sessions</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <!-- DETAIL -->
+  <section id="detailview" class="hidden">
+    <div class="row toolbar">
+      <button id="back" class="small">&larr; All clients</button>
+    </div>
+    <div id="detail"></div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgform"></form></dialog>
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://ydxriywpkkdptwcuqaaj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Zo_VO23k4N8WhaDhxygeNg_MTcpvf1j";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { db: { schema: "song_dives" } });
+
+const $ = (id) => document.getElementById(id);
+let clients = [];
+let currentId = null;
+
+/* ---------- helpers ---------- */
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+function fmtDate(d) {
+  if (!d) return "—";
+  const [y, m, day] = String(d).slice(0, 10).split("-");
+  return `${m}/${day}/${y}`;
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 2800);
+}
+function creditBadge(n) {
+  const cls = n <= 0 ? "bad" : n === 1 ? "warn" : "good";
+  return el("span", { class: "badge " + cls }, n);
+}
+function show(view) {
+  for (const id of ["login", "listview", "detailview"]) $(id).classList.toggle("hidden", id !== view);
+}
+function fail(error, what) {
+  console.error(what, error);
+  toast(`${what}: ${error.message || error}`);
+}
+
+/* ---------- auth ---------- */
+async function init() {
+  const { data } = await sb.auth.getSession();
+  await onAuth(data.session);
+  sb.auth.onAuthStateChange((_e, session) => onAuth(session));
+}
+let lastUid = null;
+async function onAuth(session) {
+  const uid = session ? session.user.id : null;
+  if (uid === lastUid && uid !== null) return;
+  lastUid = uid;
+  $("signout").classList.toggle("hidden", !session);
+  $("who").textContent = session ? session.user.email : "";
+  if (!session) { show("login"); return; }
+  show("listview");
+  await loadList();
+}
+$("signin").onclick = async () => {
+  $("loginmsg").textContent = "Signing in...";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  $("loginmsg").textContent = error ? error.message : "";
+};
+$("magic").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!email) { $("loginmsg").textContent = "Enter your email first."; return; }
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
+  $("loginmsg").textContent = error ? error.message : "Check your email for the sign-in link.";
+};
+$("signout").onclick = async () => { await sb.auth.signOut(); };
+
+/* ---------- list ---------- */
+async function loadList() {
+  const { data, error } = await sb.from("client_summary").select("*");
+  if (error) return fail(error, "Could not load clients");
+  clients = data || [];
+  renderList();
+}
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const onlyCredits = $("onlycredits").checked;
+  const sort = $("sort").value;
+  let rows = clients.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!onlyCredits || c.credits_left > 0));
+  const cmpDate = (a, b) => (b || "").localeCompare(a || "");
+  rows.sort((a, b) =>
+    sort === "credits" ? b.credits_left - a.credits_left || a.name.localeCompare(b.name) :
+    sort === "session" ? cmpDate(a.last_session_on, b.last_session_on) :
+    sort === "paid" ? cmpDate(a.last_paid_on, b.last_paid_on) :
+    a.name.localeCompare(b.name));
+  const withCredits = clients.filter(c => c.credits_left > 0);
+  const total = withCredits.reduce((s, c) => s + c.credits_left, 0);
+  $("summarybar").textContent = `${clients.length} clients · ${withCredits.length} with credits · ${total} credits outstanding`;
+  const tb = $("rows"); tb.replaceChildren();
+  for (const c of rows) {
+    tb.append(el("tr", { class: "client", onclick: () => openClient(c.client_id) },
+      el("td", {}, c.name),
+      el("td", {}, creditBadge(c.credits_left)),
+      el("td", { class: "hide-m muted" }, fmtDate(c.last_paid_on)),
+      el("td", { class: "hide-m muted" }, fmtDate(c.last_session_on)),
+      el("td", { class: "hide-m muted" }, c.session_count)));
+  }
+  if (!rows.length) tb.append(el("tr", {}, el("td", { colspan: 5, class: "muted" }, "No clients match.")));
+}
+$("search").oninput = renderList;
+$("sort").onchange = renderList;
+$("onlycredits").onchange = renderList;
+$("back").onclick = async () => { currentId = null; show("listview"); await loadList(); };
+
+/* ---------- dialogs ---------- */
+function openDialog(title, fields, onSubmit, submitLabel = "Save") {
+  const form = $("dlgform"); form.replaceChildren();
+  form.append(el("h3", { style: "margin:0 0 6px" }, title));
+  const inputs = {};
+  for (const f of fields) {
+    form.append(el("label", {}, f.label));
+    let input;
+    if (f.type === "select") {
+      input = el("select", {}, f.options.map(o => el("option", { value: o.value }, o.label)));
+    } else if (f.type === "textarea") {
+      input = el("textarea", {});
+    } else {
+      input = el("input", { type: f.type || "text" });
+    }
+    if (f.value !== undefined) input.value = f.value;
+    if (f.placeholder) input.placeholder = f.placeholder;
+    if (f.onchange) input.addEventListener("change", () => f.onchange(input, inputs));
+    inputs[f.name] = input;
+    form.append(input);
+  }
+  const err = el("p", { class: "muted", style: "color:var(--bad)" });
+  const save = el("button", { type: "button", class: "primary" }, submitLabel);
+  const cancel = el("button", { type: "button", onclick: () => $("dlg").close() }, "Cancel");
+  save.onclick = async () => {
+    const values = {}; for (const k in inputs) values[k] = inputs[k].value;
+    save.disabled = true;
+    const msg = await onSubmit(values);
+    save.disabled = false;
+    if (msg) err.textContent = msg; else $("dlg").close();
+  };
+  form.append(err, el("div", { class: "row", style: "margin-top:12px" }, save, cancel));
+  $("dlg").showModal();
+}
+
+$("addclient").onclick = () => openDialog("Add client", [
+  { name: "name", label: "Name" },
+  { name: "email", label: "Email", type: "email" },
+  { name: "paypal_email", label: "PayPal email (if different)", type: "email" },
+], async (v) => {
+  if (!v.name.trim()) return "Name is required.";
+  const { data, error } = await sb.from("clients").insert({
+    name: v.name.trim(), email: v.email.trim() || null, paypal_email: v.paypal_email.trim() || null,
+  }).select("id").single();
+  if (error) return error.message;
+  toast("Client added");
+  await openClient(data.id);
+}, "Add");
+
+/* ---------- detail ---------- */
+async function openClient(id) {
+  currentId = id;
+  show("detailview");
+  $("detail").replaceChildren(el("p", { class: "muted" }, "Loading..."));
+  const [c, s, p, pay] = await Promise.all([
+    sb.from("clients").select("*").eq("id", id).single(),
+    sb.from("client_summary").select("*").eq("client_id", id).single(),
+    sb.from("payments").select("*").eq("client_id", id).order("paid_on", { ascending: false }),
+    sb.from("sessions").select("*").eq("client_id", id).order("session_date", { ascending: false }),
+  ]);
+  for (const r of [c, s, p, pay]) if (r.error) return fail(r.error, "Could not load client");
+  renderDetail(c.data, s.data, p.data, pay.data);
+}
+
+function renderDetail(client, sum, payments, sessions) {
+  const d = $("detail"); d.replaceChildren();
+  const unpaid = /unpaid/i.test(client.notes || "");
+  if (unpaid) d.append(el("div", { class: "alert" }, "Unpaid: " + client.notes));
+
+  // header
+  d.append(el("div", { class: "card" },
+    el("div", { class: "row", style: "justify-content:space-between" },
+      el("div", {},
+        el("div", { style: "font-size:22px;font-weight:700" }, client.name),
+        el("div", { class: "muted" }, [client.email, client.paypal_email && `PayPal: ${client.paypal_email}`].filter(Boolean).join(" · ") || "No email on file")),
+      el("div", { style: "text-align:right" },
+        el("div", { class: "muted" }, "Credits left"),
+        el("div", { class: "big", style: `color:var(--${sum.credits_left <= 0 ? "bad" : sum.credits_left === 1 ? "warn" : "good"})` }, sum.credits_left))),
+    el("div", { class: "row", style: "margin-top:14px" },
+      el("button", { class: "primary", onclick: () => logSessionDialog(client, sum) }, "+ Log session"),
+      el("button", { onclick: () => paymentDialog(client) }, "+ Payment"),
+      el("button", { onclick: () => editClientDialog(client) }, "Edit details"))));
+
+  // notes
+  const notes = el("textarea", {}); notes.value = client.notes || "";
+  notes.addEventListener("blur", async () => {
+    if (notes.value === (client.notes || "")) return;
+    const { error } = await sb.from("clients").update({ notes: notes.value }).eq("id", client.id);
+    if (error) return fail(error, "Could not save notes");
+    client.notes = notes.value; toast("Notes saved");
+  });
+  d.append(el("div", { class: "card" }, el("h3", {}, "Client notes"), notes));
+
+  const grid = el("div", { class: "grid2" });
+
+  // sessions
+  const sc = el("div", { class: "card" }, el("h3", {}, `Sessions (${sessions.length})`));
+  if (!sessions.length) sc.append(el("div", { class: "muted" }, "No sessions logged."));
+  for (const s of sessions) {
+    sc.append(el("div", { class: "item" },
+      el("div", { class: "top" },
+        el("div", {}, el("strong", {}, fmtDate(s.session_date)),
+          s.legacy && el("span", { class: "tag" }, "imported"),
+          s.credits_used !== 1 && el("span", { class: "tag" }, `${s.credits_used} credits`)),
+        el("div", { class: "row" },
+          el("button", { class: "small", onclick: () => editSessionDialog(client, s) }, "Edit"),
+          el("button", { class: "small danger", onclick: () => deleteRow("sessions", s.id, "session on " + fmtDate(s.session_date), client.id) }, "Delete"))),
+      s.songs && s.songs.length ? el("div", {}, "🎵 " + s.songs.join(", ")) : null,
+      s.notes ? el("pre", {}, s.notes) : null,
+      s.meet_link ? el("div", {}, el("a", { href: s.meet_link, target: "_blank", rel: "noopener", style: "color:var(--accent)" }, "Meet link")) : null,
+      s.transcript ? el("details", {}, el("summary", {}, "Transcript"), el("pre", {}, s.transcript)) : null));
+  }
+
+  // payments
+  const pc = el("div", { class: "card" }, el("h3", {}, `Payments (${payments.length})`));
+  if (!payments.length) pc.append(el("div", { class: "muted" }, "No payments logged."));
+  for (const p of payments) {
+    pc.append(el("div", { class: "item" },
+      el("div", { class: "top" },
+        el("div", {}, el("strong", {}, fmtDate(p.paid_on)),
+          ` — ${p.credits_granted} credit${p.credits_granted === 1 ? "" : "s"}`,
+          p.amount !== null && p.amount !== undefined ? ` · $${Number(p.amount).toFixed(2)}` : "",
+          p.legacy && el("span", { class: "tag" }, "imported")),
+        el("button", { class: "small danger", onclick: () => deleteRow("payments", p.id, "payment on " + fmtDate(p.paid_on), client.id) }, "Delete")),
+      p.method && p.method !== "unknown" ? el("div", { class: "muted" }, p.method + (p.paypal_txn_id ? ` · ${p.paypal_txn_id}` : "")) : null));
+  }
+  grid.append(sc, pc);
+  d.append(grid);
+
+  if (client.legacy_raw) {
+    d.append(el("div", { class: "card" },
+      el("details", {}, el("summary", {}, "Original spreadsheet entry"),
+        el("pre", { style: "white-space:pre-wrap" }, JSON.stringify(client.legacy_raw, null, 2)))));
+  }
+}
+
+async function deleteRow(table, id, label, clientId) {
+  if (!confirm(`Delete this ${label}? This cannot be undone.`)) return;
+  const { error } = await sb.from(table).delete().eq("id", id);
+  if (error) return fail(error, "Could not delete");
+  toast("Deleted"); await openClient(clientId);
+}
+
+function editClientDialog(client) {
+  openDialog("Edit client", [
+    { name: "name", label: "Name", value: client.name },
+    { name: "email", label: "Email", type: "email", value: client.email || "" },
+    { name: "paypal_email", label: "PayPal email", type: "email", value: client.paypal_email || "" },
+  ], async (v) => {
+    if (!v.name.trim()) return "Name is required.";
+    const { error } = await sb.from("clients").update({
+      name: v.name.trim(), email: v.email.trim() || null, paypal_email: v.paypal_email.trim() || null,
+    }).eq("id", client.id);
+    if (error) return error.message;
+    await openClient(client.id);
+  });
+}
+
+function paymentDialog(client) {
+  const packs = {
+    single: { amount: 50, credits: 1 },
+    three: { amount: 120, credits: 3 },
+  };
+  openDialog(`Payment · ${client.name}`, [
+    { name: "paid_on", label: "Date paid", type: "date", value: today() },
+    { name: "pack", label: "Package", type: "select", value: "single", options: [
+      { value: "single", label: "Single session — $50 (1 credit)" },
+      { value: "three", label: "3-pack — $120 (3 credits)" },
+      { value: "custom", label: "Custom" },
+    ], onchange: (inp, all) => {
+      const p = packs[inp.value];
+      if (p) { all.amount.value = p.amount; all.credits.value = p.credits; }
+    } },
+    { name: "amount", label: "Amount ($)", type: "number", value: 50 },
+    { name: "credits", label: "Credits granted", type: "number", value: 1 },
+    { name: "method", label: "Method", value: "paypal" },
+    { name: "paypal_txn_id", label: "PayPal transaction ID (optional)" },
+  ], async (v) => {
+    const credits = parseInt(v.credits, 10);
+    if (!(credits > 0)) return "Credits must be at least 1.";
+    const { error } = await sb.from("payments").insert({
+      client_id: client.id, paid_on: v.paid_on || today(),
+      amount: v.amount === "" ? null : Number(v.amount), credits_granted: credits,
+      method: v.method.trim() || "paypal", paypal_txn_id: v.paypal_txn_id.trim() || null,
+    });
+    if (error) return error.code === "23505" ? "That PayPal transaction ID is already logged." : error.message;
+    toast("Payment added"); await openClient(client.id);
+  }, "Add payment");
+}
+
+function sessionFields(s) {
+  return [
+    { name: "session_date", label: "Session date", type: "date", value: s ? s.session_date : today() },
+    { name: "songs", label: "Songs discussed (comma separated)", value: s && s.songs ? s.songs.join(", ") : "" },
+    { name: "notes", label: "Session notes", type: "textarea", value: s ? s.notes || "" : "" },
+    { name: "meet_link", label: "Meet link (optional)", value: s ? s.meet_link || "" : "" },
+    { name: "transcript", label: "Transcript / pasted notes (optional)", type: "textarea", value: s ? s.transcript || "" : "" },
+    { name: "credits_used", label: "Credits used", type: "number", value: s ? s.credits_used : 1 },
+  ];
+}
+function sessionPayload(v) {
+  return {
+    session_date: v.session_date || today(),
+    songs: v.songs.split(",").map(x => x.trim()).filter(Boolean),
+    notes: v.notes, meet_link: v.meet_link.trim() || null, transcript: v.transcript.trim() || null,
+    credits_used: Math.max(0, parseInt(v.credits_used, 10) || 0),
+  };
+}
+function logSessionDialog(client, sum) {
+  if (sum.credits_left <= 0 && !confirm(`${client.name} has no credits left. Log the session anyway?`)) return;
+  openDialog(`Log session · ${client.name}`, sessionFields(null), async (v) => {
+    const { error } = await sb.from("sessions").insert({ client_id: client.id, ...sessionPayload(v) });
+    if (error) return error.message;
+    toast("Session logged"); await openClient(client.id);
+  }, "Log session");
+}
+function editSessionDialog(client, s) {
+  openDialog(`Edit session · ${client.name}`, sessionFields(s), async (v) => {
+    const { error } = await sb.from("sessions").update(sessionPayload(v)).eq("id", s.id);
+    if (error) return error.message;
+    toast("Saved"); await openClient(client.id);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
