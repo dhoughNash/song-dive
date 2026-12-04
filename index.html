@@ -379,7 +379,7 @@ function renderDetail(client, sum, payments, sessions) {
     sc.append(el("div", { class: "item" },
       el("div", { class: "top" },
         el("div", {}, el("strong", {}, fmtDate(s.session_date)),
-          s.session_date > today() && el("span", { class: "tag", style: "color:var(--accent);border-color:var(--accent)" }, "upcoming"),
+          s.session_date >= today() && el("span", { class: "tag", style: "color:var(--accent);border-color:var(--accent)" }, "upcoming"),
           s.legacy && el("span", { class: "tag" }, "imported"),
           Number(s.credits_used) !== 1 && el("span", { class: "tag" }, `${fmtNum(s.credits_used)} credits`)),
         el("div", { class: "row" },
