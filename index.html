@@ -106,6 +106,7 @@
       <select id="sort" style="width:auto">
         <option value="name">Sort: Name</option>
         <option value="credits">Sort: Credits left</option>
+        <option value="next">Sort: Next session</option>
         <option value="session">Sort: Last session</option>
         <option value="paid">Sort: Last paid</option>
       </select>
@@ -117,7 +118,7 @@
     <div id="summarybar" class="muted" style="margin-bottom:10px"></div>
     <table>
       <thead><tr>
-        <th>Client</th><th>Credits</th><th class="hide-m">Last paid</th><th class="hide-m">Last session</th><th class="hide-m">Sessions</th>
+        <th>Client</th><th>Credits</th><th>Next session</th><th class="hide-m">Last paid</th><th class="hide-m">Last session</th><th class="hide-m">Sessions</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -164,6 +165,16 @@ function fmtDate(d) {
   const [y, m, day] = String(d).slice(0, 10).split("-");
   return `${m}/${day}/${y}`;
 }
+function fmtNum(n) { return String(Math.round(Number(n) * 100) / 100); }
+function nextCell(d) {
+  if (!d) return el("span", { class: "muted" }, "—");
+  const [y, m, day] = String(d).slice(0, 10).split("-").map(Number);
+  const now = new Date();
+  const days = Math.round((new Date(y, m - 1, day) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : fmtDate(d);
+  const extra = days > 1 && days <= 7 ? ` (in ${days} days)` : "";
+  return el("span", { style: "color:var(--accent);font-weight:600" }, when + extra);
+}
 function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -173,8 +184,9 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 2800);
 }
 function creditBadge(n) {
-  const cls = n <= 0 ? "bad" : n === 1 ? "warn" : "good";
-  return el("span", { class: "badge " + cls }, n);
+  n = Number(n);
+  const cls = n <= 0 ? "bad" : n <= 1 ? "warn" : "good";
+  return el("span", { class: "badge " + cls }, fmtNum(n));
 }
 function show(view) {
   for (const id of ["login", "listview", "detailview"]) $(id).classList.toggle("hidden", id !== view);
@@ -229,22 +241,25 @@ function renderList() {
   const cmpDate = (a, b) => (b || "").localeCompare(a || "");
   rows.sort((a, b) =>
     sort === "credits" ? b.credits_left - a.credits_left || a.name.localeCompare(b.name) :
+    sort === "next" ? (a.next_session_on || "9999").localeCompare(b.next_session_on || "9999") || a.name.localeCompare(b.name) :
     sort === "session" ? cmpDate(a.last_session_on, b.last_session_on) :
     sort === "paid" ? cmpDate(a.last_paid_on, b.last_paid_on) :
     a.name.localeCompare(b.name));
   const withCredits = clients.filter(c => c.credits_left > 0);
-  const total = withCredits.reduce((s, c) => s + c.credits_left, 0);
-  $("summarybar").textContent = `${clients.length} clients · ${withCredits.length} with credits · ${total} credits outstanding`;
+  const total = withCredits.reduce((s, c) => s + Number(c.credits_left), 0);
+  const upcoming = clients.filter(c => c.next_session_on).length;
+  $("summarybar").textContent = `${clients.length} clients · ${withCredits.length} with credits · ${fmtNum(total)} credits outstanding · ${upcoming} upcoming session${upcoming === 1 ? "" : "s"}`;
   const tb = $("rows"); tb.replaceChildren();
   for (const c of rows) {
     tb.append(el("tr", { class: "client", onclick: () => openClient(c.client_id) },
       el("td", {}, c.name),
       el("td", {}, creditBadge(c.credits_left)),
+      el("td", {}, nextCell(c.next_session_on)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_paid_on)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_session_on)),
       el("td", { class: "hide-m muted" }, c.session_count)));
   }
-  if (!rows.length) tb.append(el("tr", {}, el("td", { colspan: 5, class: "muted" }, "No clients match.")));
+  if (!rows.length) tb.append(el("tr", {}, el("td", { colspan: 6, class: "muted" }, "No clients match.")));
 }
 $("search").oninput = renderList;
 $("sort").onchange = renderList;
@@ -268,6 +283,7 @@ function openDialog(title, fields, onSubmit, submitLabel = "Save") {
     }
     if (f.value !== undefined) input.value = f.value;
     if (f.placeholder) input.placeholder = f.placeholder;
+    if (f.step) { input.setAttribute("step", f.step); input.setAttribute("min", "0"); }
     if (f.onchange) input.addEventListener("change", () => f.onchange(input, inputs));
     inputs[f.name] = input;
     form.append(input);
@@ -328,7 +344,7 @@ function renderDetail(client, sum, payments, sessions) {
         el("div", { class: "muted" }, [client.email, client.paypal_email && `PayPal: ${client.paypal_email}`].filter(Boolean).join(" · ") || "No email on file")),
       el("div", { style: "text-align:right" },
         el("div", { class: "muted" }, "Credits left"),
-        el("div", { class: "big", style: `color:var(--${sum.credits_left <= 0 ? "bad" : sum.credits_left === 1 ? "warn" : "good"})` }, sum.credits_left))),
+        el("div", { class: "big", style: `color:var(--${Number(sum.credits_left) <= 0 ? "bad" : Number(sum.credits_left) <= 1 ? "warn" : "good"})` }, fmtNum(sum.credits_left)))),
     el("div", { class: "row", style: "margin-top:14px" },
       el("button", { class: "primary", onclick: () => logSessionDialog(client, sum) }, "+ Log session"),
       el("button", { onclick: () => paymentDialog(client) }, "+ Payment"),
@@ -353,8 +369,9 @@ function renderDetail(client, sum, payments, sessions) {
     sc.append(el("div", { class: "item" },
       el("div", { class: "top" },
         el("div", {}, el("strong", {}, fmtDate(s.session_date)),
+          s.session_date > today() && el("span", { class: "tag", style: "color:var(--accent);border-color:var(--accent)" }, "upcoming"),
           s.legacy && el("span", { class: "tag" }, "imported"),
-          s.credits_used !== 1 && el("span", { class: "tag" }, `${s.credits_used} credits`)),
+          Number(s.credits_used) !== 1 && el("span", { class: "tag" }, `${fmtNum(s.credits_used)} credits`)),
         el("div", { class: "row" },
           el("button", { class: "small", onclick: () => editSessionDialog(client, s) }, "Edit"),
           el("button", { class: "small danger", onclick: () => deleteRow("sessions", s.id, "session on " + fmtDate(s.session_date), client.id) }, "Delete"))),
@@ -448,7 +465,7 @@ function sessionFields(s) {
     { name: "notes", label: "Session notes", type: "textarea", value: s ? s.notes || "" : "" },
     { name: "meet_link", label: "Meet link (optional)", value: s ? s.meet_link || "" : "" },
     { name: "transcript", label: "Transcript / pasted notes (optional)", type: "textarea", value: s ? s.transcript || "" : "" },
-    { name: "credits_used", label: "Credits used", type: "number", value: s ? s.credits_used : 1 },
+    { name: "credits_used", label: "Credits used (60 min = 1, 90 min = 1.5)", type: "number", step: "0.25", value: s ? Number(s.credits_used) : 1 },
   ];
 }
 function sessionPayload(v) {
@@ -456,7 +473,7 @@ function sessionPayload(v) {
     session_date: v.session_date || today(),
     songs: v.songs.split(",").map(x => x.trim()).filter(Boolean),
     notes: v.notes, meet_link: v.meet_link.trim() || null, transcript: v.transcript.trim() || null,
-    credits_used: Math.max(0, parseInt(v.credits_used, 10) || 0),
+    credits_used: Math.max(0, parseFloat(v.credits_used) || 0),
   };
 }
 function logSessionDialog(client, sum) {
