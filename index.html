@@ -166,14 +166,15 @@ function fmtDate(d) {
   return `${m}/${day}/${y}`;
 }
 function fmtNum(n) { return String(Math.round(Number(n) * 100) / 100); }
-function nextCell(d) {
+function nextCell(d, credits) {
   if (!d) return el("span", { class: "muted" }, "—");
   const [y, m, day] = String(d).slice(0, 10).split("-").map(Number);
   const now = new Date();
   const days = Math.round((new Date(y, m - 1, day) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : fmtDate(d);
   const extra = days > 1 && days <= 7 ? ` (in ${days} days)` : "";
-  return el("span", { style: "color:var(--accent);font-weight:600" }, when + extra);
+  const uses = credits !== null && credits !== undefined ? ` · uses ${fmtNum(credits)}` : "";
+  return el("span", { style: "color:var(--accent);font-weight:600" }, when + uses + extra);
 }
 function today() {
   const d = new Date();
@@ -183,10 +184,15 @@ function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 2800);
 }
-function creditBadge(n) {
-  n = Number(n);
-  const cls = n <= 0 ? "bad" : n <= 1 ? "warn" : "good";
-  return el("span", { class: "badge " + cls }, fmtNum(n));
+function creditBadge(n, booked) {
+  n = Number(n); booked = Number(booked || 0);
+  const short = booked - n;
+  const cls = short > 0 ? "bad" : n <= 0 ? "" : n <= 1 ? "warn" : "good";
+  const badge = el("span", { class: "badge " + cls, style: cls ? null : "background:var(--panel2);color:var(--muted)" }, fmtNum(n));
+  if (short > 0) {
+    return el("span", {}, badge, el("span", { style: "color:var(--bad);font-size:12px;margin-left:6px" }, `needs ${fmtNum(short)} more`));
+  }
+  return badge;
 }
 function show(view) {
   for (const id of ["login", "listview", "detailview"]) $(id).classList.toggle("hidden", id !== view);
@@ -248,13 +254,14 @@ function renderList() {
   const withCredits = clients.filter(c => c.credits_left > 0);
   const total = withCredits.reduce((s, c) => s + Number(c.credits_left), 0);
   const upcoming = clients.filter(c => c.next_session_on).length;
-  $("summarybar").textContent = `${clients.length} clients · ${withCredits.length} with credits · ${fmtNum(total)} credits outstanding · ${upcoming} upcoming session${upcoming === 1 ? "" : "s"}`;
+  const needPay = clients.filter(c => Number(c.booked_credits) > Number(c.credits_left)).length;
+  $("summarybar").textContent = `${clients.length} clients · ${withCredits.length} with credits · ${fmtNum(total)} credits outstanding · ${upcoming} upcoming session${upcoming === 1 ? "" : "s"}` + (needPay ? ` · ${needPay} need${needPay === 1 ? "s" : ""} payment` : "");
   const tb = $("rows"); tb.replaceChildren();
   for (const c of rows) {
     tb.append(el("tr", { class: "client", onclick: () => openClient(c.client_id) },
       el("td", {}, c.name),
-      el("td", {}, creditBadge(c.credits_left)),
-      el("td", {}, nextCell(c.next_session_on)),
+      el("td", {}, creditBadge(c.credits_left, c.booked_credits)),
+      el("td", {}, nextCell(c.next_session_on, c.next_session_credits)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_paid_on)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_session_on)),
       el("td", { class: "hide-m muted" }, c.session_count)));
@@ -335,6 +342,8 @@ function renderDetail(client, sum, payments, sessions) {
   const d = $("detail"); d.replaceChildren();
   const unpaid = /unpaid/i.test(client.notes || "");
   if (unpaid) d.append(el("div", { class: "alert" }, "Unpaid: " + client.notes));
+  const balance = Number(sum.credits_left), booked = Number(sum.booked_credits || 0), short = booked - balance;
+  if (short > 0) d.append(el("div", { class: "alert" }, `Booked sessions use ${fmtNum(booked)} credits but only ${fmtNum(balance)} paid for - needs ${fmtNum(short)} more credit${short === 1 ? "" : "s"} before the session.`));
 
   // header
   d.append(el("div", { class: "card" },
@@ -344,7 +353,8 @@ function renderDetail(client, sum, payments, sessions) {
         el("div", { class: "muted" }, [client.email, client.paypal_email && `PayPal: ${client.paypal_email}`].filter(Boolean).join(" · ") || "No email on file")),
       el("div", { style: "text-align:right" },
         el("div", { class: "muted" }, "Credits left"),
-        el("div", { class: "big", style: `color:var(--${Number(sum.credits_left) <= 0 ? "bad" : Number(sum.credits_left) <= 1 ? "warn" : "good"})` }, fmtNum(sum.credits_left)))),
+        el("div", { class: "big", style: `color:var(${short > 0 ? "--bad" : balance <= 0 ? "--muted" : balance <= 1 ? "--warn" : "--good"})` }, fmtNum(balance)),
+        booked > 0 ? el("div", { class: "muted" }, `${fmtNum(booked)} booked → ${fmtNum(balance - booked)} after`) : null)),
     el("div", { class: "row", style: "margin-top:14px" },
       el("button", { class: "primary", onclick: () => logSessionDialog(client, sum) }, "+ Log session"),
       el("button", { onclick: () => paymentDialog(client) }, "+ Payment"),
@@ -477,7 +487,7 @@ function sessionPayload(v) {
   };
 }
 function logSessionDialog(client, sum) {
-  if (sum.credits_left <= 0 && !confirm(`${client.name} has no credits left. Log the session anyway?`)) return;
+  if (Number(sum.credits_left) - Number(sum.booked_credits || 0) <= 0 && !confirm(`${client.name} has no unbooked credits left. Log the session anyway?`)) return;
   openDialog(`Log session · ${client.name}`, sessionFields(null), async (v) => {
     const { error } = await sb.from("sessions").insert({ client_id: client.id, ...sessionPayload(v) });
     if (error) return error.message;
