@@ -165,8 +165,13 @@ function fmtDate(d) {
   const [y, m, day] = String(d).slice(0, 10).split("-");
   return `${m}/${day}/${y}`;
 }
+function fmtTime(t) {
+  if (!t) return "";
+  const [h, m] = String(t).split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
 function fmtNum(n) { return String(Math.round(Number(n) * 100) / 100); }
-function nextCell(d, credits) {
+function nextCell(d, credits, time) {
   if (!d) return el("span", { class: "muted" }, "—");
   const [y, m, day] = String(d).slice(0, 10).split("-").map(Number);
   const now = new Date();
@@ -174,7 +179,8 @@ function nextCell(d, credits) {
   const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : fmtDate(d);
   const extra = days > 1 && days <= 7 ? ` (in ${days} days)` : "";
   const uses = credits !== null && credits !== undefined ? ` · uses ${fmtNum(credits)}` : "";
-  return el("span", { style: "color:var(--accent);font-weight:600" }, when + uses + extra);
+  const at = time ? ` ${fmtTime(time)} CT` : "";
+  return el("span", { style: "color:var(--accent);font-weight:600" }, when + at + uses + extra);
 }
 function today() {
   const d = new Date();
@@ -261,7 +267,7 @@ function renderList() {
     tb.append(el("tr", { class: "client", onclick: () => openClient(c.client_id) },
       el("td", {}, c.name),
       el("td", {}, creditBadge(c.credits_left, c.booked_credits)),
-      el("td", {}, nextCell(c.next_session_on, c.next_session_credits)),
+      el("td", {}, nextCell(c.next_session_on, c.next_session_credits, c.next_session_time)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_paid_on)),
       el("td", { class: "hide-m muted" }, fmtDate(c.last_session_on)),
       el("td", { class: "hide-m muted" }, c.session_count)));
@@ -332,7 +338,7 @@ async function openClient(id) {
     sb.from("clients").select("*").eq("id", id).single(),
     sb.from("client_summary").select("*").eq("client_id", id).single(),
     sb.from("payments").select("*").eq("client_id", id).order("paid_on", { ascending: false }),
-    sb.from("sessions").select("*").eq("client_id", id).order("session_date", { ascending: false }),
+    sb.from("sessions").select("*").eq("client_id", id).order("session_date", { ascending: false }).order("session_time", { ascending: false, nullsFirst: false }),
   ]);
   for (const r of [c, s, p, pay]) if (r.error) return fail(r.error, "Could not load client");
   renderDetail(c.data, s.data, p.data, pay.data);
@@ -378,7 +384,7 @@ function renderDetail(client, sum, payments, sessions) {
   for (const s of sessions) {
     sc.append(el("div", { class: "item" },
       el("div", { class: "top" },
-        el("div", {}, el("strong", {}, fmtDate(s.session_date)),
+        el("div", {}, el("strong", {}, fmtDate(s.session_date) + (s.session_time ? ` · ${fmtTime(s.session_time)} CT` : "")),
           !s.completed && s.session_date >= today() && el("span", { class: "tag", style: "color:var(--accent);border-color:var(--accent)" }, "upcoming"),
           s.completed && s.session_date >= today() && el("span", { class: "tag", style: "color:var(--good);border-color:var(--good)" }, "completed"),
           s.legacy && el("span", { class: "tag" }, "imported"),
@@ -481,6 +487,7 @@ function paymentDialog(client) {
 function sessionFields(s) {
   return [
     { name: "session_date", label: "Session date", type: "date", value: s ? s.session_date : today() },
+    { name: "session_time", label: "Time (Central, CT)", type: "time", value: s && s.session_time ? String(s.session_time).slice(0, 5) : "" },
     { name: "songs", label: "Songs discussed (comma separated)", value: s && s.songs ? s.songs.join(", ") : "" },
     { name: "notes", label: "Session notes", type: "textarea", value: s ? s.notes || "" : "" },
     { name: "meet_link", label: "Meet link (optional)", value: s ? s.meet_link || "" : "" },
@@ -495,6 +502,7 @@ function sessionFields(s) {
 function sessionPayload(v) {
   return {
     session_date: v.session_date || today(),
+    session_time: v.session_time || null,
     songs: v.songs.split(",").map(x => x.trim()).filter(Boolean),
     notes: v.notes, meet_link: v.meet_link.trim() || null, transcript: v.transcript.trim() || null,
     credits_used: Math.max(0, parseFloat(v.credits_used) || 0),
